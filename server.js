@@ -32,6 +32,7 @@ const ALLOWED_MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
 };
@@ -44,6 +45,7 @@ const STATIC_ROUTES = {
   '/icon-192.png': 'icon-192.png',
   '/icon-512.png': 'icon-512.png',
   '/favicon.ico': 'icon-192.png',
+  '/.well-known/assetlinks.json': 'assetlinks.json',
 };
 
 function loadState() {

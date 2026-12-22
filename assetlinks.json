@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.onrender.santecofficial.twa",
+      "sha256_cert_fingerprints": [
+        "8C:A1:FC:55:50:50:41:FF:0F:7F:F3:AE:49:D7:6F:BC:C8:0A:74:C1:95:07:C4:11:6C:2F:92:0B:72:71:14:7D"
+      ]
+    }
+  }
+]
