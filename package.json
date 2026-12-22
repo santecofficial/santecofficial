@@ -1,0 +1,13 @@
+{
+  "name": "santec-workspace",
+  "version": "16.0.0",
+  "private": true,
+  "description": "Private operations ticketing and document workspace with real-time sync.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

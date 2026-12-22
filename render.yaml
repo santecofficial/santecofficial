@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: santec-workspace
+    runtime: node
+    plan: starter
+    buildCommand: ""
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: santec-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: WORKDESK_STORAGE
+        value: /var/data
+      - key: SANTEC_BACKUP
+        value: /var/data/backups
+      - key: SANTEC_ADMIN_NAME
+        sync: false
+      - key: SANTEC_ADMIN_USER
+        sync: false
+      - key: SANTEC_ADMIN_PASSWORD
+        sync: false
+      - key: SANTEC_PUBLIC_URL
+        sync: false
