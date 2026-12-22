@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const VERSION = 17;
+const VERSION = 18;
 const PORT = Number(process.env.PORT) || 4173;
 const HOST =
   process.env.SANTEC_BIND ||
@@ -677,15 +677,41 @@ const server = http.createServer(async (req, res) => {
         S.companyInfo[old] = { ...companyInfo(old), active: !companyEnabled(old) };
         addAudit(u, `${companyEnabled(old) ? 'Enabled' : 'Disabled'} company · ${old}`);
       } else if (route === '/company-remove') {
-        if ([...S.docs, ...S.tickets, ...S.contacts, ...S.expiries].some((d) => d.company === old)) {
+        const linkedTickets = S.tickets.filter((d) => d.company === old);
+        const linkedDocs = S.docs.filter((d) => d.company === old);
+        const linkedContacts = S.contacts.filter((d) => d.company === old);
+        const linkedExpiries = S.expiries.filter((d) => d.company === old);
+        const hasLinked = linkedTickets.length + linkedDocs.length + linkedContacts.length + linkedExpiries.length > 0;
+        if (hasLinked && !(b.force === true && isSuperAdmin(u))) {
           fail('Company has linked records. Disable it instead of deleting.');
+        }
+        if (hasLinked) {
+          for (const d of linkedDocs) {
+            const fp = path.join(STORAGE_DIR, d.id);
+            if (fs.existsSync(fp)) fs.unlinkSync(fp);
+          }
+          const removedTicketIds = new Set(linkedTickets.map((t) => String(t.id)));
+          S.tickets = S.tickets.filter((d) => d.company !== old);
+          S.docs = S.docs.filter((d) => d.company !== old);
+          S.contacts = S.contacts.filter((d) => d.company !== old);
+          S.expiries = S.expiries.filter((d) => d.company !== old);
+          if (S.seen && typeof S.seen === 'object') {
+            for (const map of Object.values(S.seen)) {
+              for (const tid of removedTicketIds) delete map[tid];
+            }
+          }
         }
         S.companies = S.companies.filter((c) => c !== old);
         S.users.forEach((x) => {
           x.companies = x.companies.filter((c) => c !== old);
         });
         delete S.companyInfo[old];
-        addAudit(u, `Removed company · ${old}`);
+        addAudit(
+          u,
+          hasLinked
+            ? `Permanently deleted company and ${linkedTickets.length} tickets, ${linkedDocs.length} docs · ${old}`
+            : `Removed company · ${old}`
+        );
       } else {
         if (!name || ['All companies', '__proto__', 'constructor', 'prototype'].includes(name) || (name !== old && S.companies.includes(name))) {
           fail('Invalid or duplicate company name');

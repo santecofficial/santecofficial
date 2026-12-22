@@ -153,6 +153,54 @@
       </div>`;
   }
 
+  function confirmDialog({ title, message, confirmText = 'Confirm', cancelText = 'Cancel', danger = true, altText = '', altAction = null }) {
+    return new Promise((resolve) => {
+      const root = $('modal-root');
+      const warnSvg = '<path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>';
+      const infoSvg = '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>';
+      root.innerHTML = `
+        <div class="modal-backdrop" id="confirm-backdrop">
+          <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+            <div class="confirm-header">
+              <div class="confirm-icon ${danger ? '' : 'neutral'}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${danger ? warnSvg : infoSvg}</svg>
+              </div>
+              <div>
+                <h2 style="font-size:18px;margin:2px 0 4px">${esc(title)}</h2>
+                <p class="confirm-msg" style="margin:0">${message}</p>
+              </div>
+            </div>
+            <div class="confirm-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="confirm-cancel">${esc(cancelText)}</button>
+              ${altText ? `<button type="button" class="btn btn-secondary btn-sm" id="confirm-alt">${esc(altText)}</button>` : ''}
+              ${confirmText ? `<button type="button" class="btn ${danger ? 'btn-danger' : ''} btn-sm" id="confirm-ok">${esc(confirmText)}</button>` : ''}
+            </div>
+          </div>
+        </div>`;
+
+      const finish = (val) => {
+        document.removeEventListener('keydown', onKey);
+        closeModal();
+        resolve(val);
+      };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') finish(false);
+      };
+      document.addEventListener('keydown', onKey);
+      $('confirm-backdrop').addEventListener('click', (ev) => {
+        if (ev.target === $('confirm-backdrop')) finish(false);
+      });
+      $('confirm-cancel').addEventListener('click', () => finish(false));
+      if ($('confirm-alt')) $('confirm-alt').addEventListener('click', () => finish(altAction || 'alt'));
+      if ($('confirm-ok')) {
+        $('confirm-ok').addEventListener('click', () => finish(true));
+        $('confirm-ok').focus();
+      } else {
+        $('confirm-cancel').focus();
+      }
+    });
+  }
+
   async function api(path, body) {
     const opts = { credentials: 'same-origin', cache: 'no-store' };
     if (body !== undefined) {
@@ -2397,28 +2445,90 @@
         toast('Company status updated.');
         await refreshStateSilently();
       } else if (action === 'company-remove') {
-        if (!confirm(`Remove "${el.dataset.company}"?`)) return;
-        await api('/company-remove', { old: el.dataset.company });
-        toast('Company removed.');
-        await refreshStateSilently();
+        const name = el.dataset.company;
+        const tkN = state.tickets.filter((d) => d.company === name).length;
+        const docN = state.docs.filter((d) => d.company === name).length;
+        const coN = (state.contacts || []).filter((d) => d.company === name).length;
+        const exN = (state.expiries || []).filter((d) => d.company === name).length;
+        const total = tkN + docN + coN + exN;
+        if (total > 0) {
+          const parts = [
+            tkN ? `${tkN} ticket${tkN === 1 ? '' : 's'}` : '',
+            docN ? `${docN} document${docN === 1 ? '' : 's'}` : '',
+            coN ? `${coN} contact${coN === 1 ? '' : 's'}` : '',
+            exN ? `${exN} expir${exN === 1 ? 'y' : 'ies'}` : '',
+          ].filter(Boolean).join(', ');
+          const active = state.companyInfo[name]?.active !== false;
+          const choice = await confirmDialog({
+            title: `Remove "${name}"?`,
+            message: `This company has linked records (<strong>${esc(parts)}</strong>). Disable it to keep records safe${isSuperAdmin() ? ', or delete everything permanently.' : '.'}`,
+            cancelText: 'Cancel',
+            altText: active ? 'Disable company' : '',
+            altAction: 'disable',
+            confirmText: isSuperAdmin() ? 'Delete permanently' : '',
+            danger: true,
+          });
+          if (choice === 'disable') {
+            await api('/company-toggle', { old: name });
+            toast(`"${name}" disabled.`);
+            await refreshStateSilently();
+          } else if (choice === true && isSuperAdmin()) {
+            await api('/company-remove', { old: name, force: true });
+            toast(`"${name}" and its linked records were deleted.`);
+            await refreshStateSilently();
+          }
+        } else {
+          const ok = await confirmDialog({
+            title: `Remove "${name}"?`,
+            message: 'This company has no linked records and will be removed from the directory.',
+            confirmText: 'Remove company',
+            danger: true,
+          });
+          if (!ok) return;
+          await api('/company-remove', { old: name });
+          toast('Company removed.');
+          await refreshStateSilently();
+        }
       } else if (action === 'review-doc') {
         await api('/review', { id: el.dataset.id, status: el.dataset.status });
         toast(`Document marked ${el.dataset.status}.`);
         await refreshStateSilently();
       } else if (action === 'delete-doc') {
-        if (!confirm('Delete this document permanently?')) return;
+        const ok = await confirmDialog({
+          title: 'Delete document?',
+          message: 'This file will be permanently removed from storage. This action cannot be undone.',
+          confirmText: 'Delete permanently',
+          danger: true,
+        });
+        if (!ok) return;
         await api('/delete', { id: el.dataset.id });
         toast('Document deleted.');
         await refreshStateSilently();
       } else if (action === 'remove-extra') {
-        if (!confirm('Remove this record?')) return;
+        const ok = await confirmDialog({
+          title: 'Remove record?',
+          message: 'This entry will be removed from the register.',
+          confirmText: 'Remove',
+          danger: true,
+        });
+        if (!ok) return;
         await api('/' + el.dataset.kind + '-remove', { id: el.dataset.id });
         toast('Record removed.');
         await refreshStateSilently();
       } else if (action === 'toggle-user') {
-        if (!confirm('Change employee account status?')) return;
+        const target = (state.users || []).find((m) => m.id === el.dataset.id);
+        const deactivating = target ? target.active : true;
+        const ok = await confirmDialog({
+          title: deactivating ? `Deactivate ${target ? target.name : 'account'}?` : `Activate ${target ? target.name : 'account'}?`,
+          message: deactivating
+            ? 'They will be signed out immediately and cannot log in until reactivated.'
+            : 'They will be able to sign in again using their existing credentials.',
+          confirmText: deactivating ? 'Deactivate' : 'Activate',
+          danger: deactivating,
+        });
+        if (!ok) return;
         await api('/user-toggle', { id: el.dataset.id });
-        toast('Employee status updated.');
+        toast('Account status updated.');
         await refreshStateSilently();
       } else if (action === 'backup-now') {
         const res = await api('/backup', {});
