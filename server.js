@@ -501,6 +501,17 @@ const server = http.createServer(async (req, res) => {
       return res.end('User-agent: *\nDisallow: /\n');
     }
 
+    if (route === '/Santec.apk' && req.method === 'GET') {
+      const apkPath = path.join(__dirname, 'Santec.apk');
+      if (!fs.existsSync(apkPath)) fail('APK package not found', 404);
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Disposition': 'attachment; filename="Santec.apk"',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(fs.readFileSync(apkPath));
+    }
+
     if (req.method === 'GET' && Object.hasOwn(STATIC_ROUTES, route)) {
       const file = STATIC_ROUTES[route];
       const ext = path.extname(file);

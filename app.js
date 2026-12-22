@@ -1964,9 +1964,12 @@
             <h2>Install on device</h2>
             <p>Add Santec to your home screen for quick full-screen access.</p>
           </div>
-          ${installPromptEvent ? `<button type="button" class="btn btn-sm" data-action="install-app">Install app</button>` : ''}
+          <div class="form-actions" style="margin:0">
+            <a class="btn btn-secondary btn-sm" href="/Santec.apk" download="Santec.apk">Download Android (.apk)</a>
+            ${installPromptEvent ? `<button type="button" class="btn btn-sm" data-action="install-app">Install app</button>` : ''}
+          </div>
         </div>
-        <p class="small muted">Android Chrome: menu <strong>⋮</strong> → <strong>Install app</strong> / <strong>Add to Home screen</strong>. iPhone Safari: <strong>Share</strong> → <strong>Add to Home Screen</strong>.</p>
+        <p class="small muted">Android: install the <strong>Santec.apk</strong> file directly or use Chrome menu <strong>⋮</strong> → <strong>Install app</strong>. iPhone Safari: <strong>Share</strong> → <strong>Add to Home Screen</strong>.</p>
       </div>`;
   }
 
