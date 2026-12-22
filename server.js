@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const VERSION = 18;
+const VERSION = 19;
 const PORT = Number(process.env.PORT) || 4173;
 const HOST =
   process.env.SANTEC_BIND ||
@@ -575,6 +575,18 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    // Logout always succeeds and clears the session cookie, even if the session already expired.
+    if (route === '/logout' && req.method === 'POST') {
+      const { token: outToken } = getAuthenticatedUser(req);
+      if (outToken) sessions.delete(outToken);
+      const secureFlag = isSecureRequest(req) ? '; Secure' : '';
+      res.setHeader(
+        'Set-Cookie',
+        `session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureFlag}`
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
     // Everything below requires an authenticated active session
     const { token, user: u } = getAuthenticatedUser(req);
     if (!u) fail('Sign in required', 401);
@@ -615,12 +627,6 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') fail('Not found', 404);
 
     const b = await readJsonBody(req);
-
-    if (route === '/logout') {
-      sessions.delete(token);
-      res.setHeader('Set-Cookie', 'session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
-      return sendJson(res, 200, { ok: true });
-    }
 
     if (route === '/backup') {
       if (!isSuperAdmin(u)) fail('Super Admin access required', 403);

@@ -41,6 +41,8 @@
   let installPromptEvent = null;
   let lastStateSig = '';
   let pendingSyncRender = false;
+  let loadedVersion = null;
+  let redirectingToAuth = false;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) =>
@@ -201,6 +203,14 @@
     });
   }
 
+  async function handleSessionExpired(message = 'Session expired. Please sign in again.') {
+    if (redirectingToAuth) return;
+    redirectingToAuth = true;
+    resetClientState();
+    await renderAuthScreen(message);
+    redirectingToAuth = false;
+  }
+
   async function api(path, body) {
     const opts = { credentials: 'same-origin', cache: 'no-store' };
     if (body !== undefined) {
@@ -214,13 +224,23 @@
     try {
       json = JSON.parse(raw);
     } catch {
-      throw new Error(
+      const err = new Error(
         res.status === 401 || res.status === 403
           ? `Access rejected (HTTP ${res.status}). Sign in again or verify private site access.`
           : `Unexpected server response (HTTP ${res.status}).`
       );
+      err.status = res.status;
+      throw err;
     }
-    if (!res.ok) throw new Error(json.error || `Request failed (HTTP ${res.status})`);
+    if (!res.ok) {
+      const err = new Error(json.error || `Request failed (HTTP ${res.status})`);
+      err.status = res.status;
+      const isPublic = path === '/login' || path === '/setup' || path === '/setup-status' || path === '/logout';
+      if (res.status === 401 && !isPublic && state) {
+        handleSessionExpired('Your session expired or the app updated. Please sign in again.');
+      }
+      throw err;
+    }
     return json;
   }
 
@@ -358,6 +378,11 @@
     const isBg = Boolean(opts.background);
     try {
       const fresh = await api('/state');
+      if (loadedVersion !== null && fresh.version && fresh.version !== loadedVersion) {
+        window.location.reload();
+        return;
+      }
+      if (fresh.version) loadedVersion = fresh.version;
       const nextSig = stateSignature(fresh);
       const changed = nextSig !== lastStateSig;
       state = fresh;
@@ -379,14 +404,17 @@
       }
       pendingSyncRender = false;
       renderWorkspace();
-    } catch {
-      // Ignore transient poll errors; SSE reconnect indicator handles UI status
+    } catch (err) {
+      if (err && err.status === 401 && state) {
+        await handleSessionExpired('Your session expired or the app updated. Please sign in again.');
+      }
     }
   }
 
   async function loadApp(connectStream = true) {
     try {
       state = await api('/state');
+      if (state.version) loadedVersion = state.version;
       lastStateSig = stateSignature(state);
       pendingSyncRender = false;
       lastSyncAt = Date.now();
@@ -1969,7 +1997,7 @@
             ${installPromptEvent ? `<button type="button" class="btn btn-sm" data-action="install-app">Install app</button>` : ''}
           </div>
         </div>
-        <p class="small muted">Android: install the <strong>Santec.apk</strong> file directly or use Chrome menu <strong>⋮</strong> → <strong>Install app</strong>. iPhone Safari: <strong>Share</strong> → <strong>Add to Home Screen</strong>.</p>
+        <p class="small muted"><strong>Android:</strong> download &amp; install <strong>Santec.apk</strong> directly (no Play Store) or use Chrome menu <strong>⋮</strong> → <strong>Install app</strong>.<br><strong>iPhone:</strong> Safari → <strong>Share</strong> → <strong>Add to Home Screen</strong>.<br><strong>Laptop (Windows / Mac):</strong> open in Chrome or Edge → click the <strong>Install</strong> icon in the address bar (or menu <strong>⋮</strong> → <strong>Cast, save, and share</strong> → <strong>Install Santec</strong>).</p>
       </div>`;
   }
 
@@ -2424,7 +2452,11 @@
     // API actions
     try {
       if (action === 'logout') {
-        await api('/logout', {});
+        try {
+          await api('/logout', {});
+        } catch {
+          // Even if the session already expired or the device is offline, return to Sign in cleanly.
+        }
         resetClientState();
         await renderAuthScreen();
       } else if (action === 'quick-status') {
@@ -2853,6 +2885,16 @@
     ev.preventDefault();
     installPromptEvent = ev;
     if (state) renderWorkspace();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state) {
+      refreshStateSilently({ background: true });
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (state) refreshStateSilently({ background: true });
   });
 
   if ('serviceWorker' in navigator && window.isSecureContext) {
