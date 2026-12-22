@@ -624,15 +624,7 @@
           </div>
           <div class="field">
             <label for="nt-category">Category</label>
-            <input id="nt-category" type="text" list="category-list" placeholder="Select or enter category" value="General">
-            <datalist id="category-list">
-              <option value="Invoicing">
-              <option value="Accounting">
-              <option value="Payroll / HR">
-              <option value="Compliance">
-              <option value="Document Review">
-              <option value="General">
-            </datalist>
+            <input id="nt-category" type="text" placeholder="General (or type category)" value="General" autocomplete="off">
           </div>
           <div class="field">
             <label for="nt-priority">Priority</label>
